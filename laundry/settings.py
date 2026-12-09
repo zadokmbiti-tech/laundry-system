@@ -11,11 +11,13 @@ DEBUG = config('DEBUG', default=False, cast=bool)
 
 ALLOWED_HOSTS = [
     'freshwashlaundrysystem.vercel.app',
+    '.vercel.app',
     '127.0.0.1',
     'localhost',
 ]
 
 CSRF_TRUSTED_ORIGINS = [
+    'https://*.vercel.app',
     'https://freshwashlaundrysystem.vercel.app',
 ]
 
