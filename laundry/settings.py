@@ -5,20 +5,24 @@ import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = config('SECRET_KEY', default='django-insecure-utclz(o!8y6@$1nxz$$oq3se6r0vocj-vk=!k9k1x^kb31fk53')
+SECRET_KEY = config('SECRET_KEY')
 
 DEBUG = config('DEBUG', default=False, cast=bool)
 
 ALLOWED_HOSTS = [
+    'freshwashlaundrysystem.vercel.app',
     '127.0.0.1',
     'localhost',
-    'expressless-unsesquipedalian-caren.ngrok-free.dev',
-    '.vercel.app',
 ]
 
 CSRF_TRUSTED_ORIGINS = [
-    'https://*.vercel.app',
+    'https://freshwashlaundrysystem.vercel.app',
 ]
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
