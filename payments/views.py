@@ -1,5 +1,8 @@
 import json
+from datetime import timedelta
+
 from django.http import JsonResponse
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
@@ -9,6 +12,27 @@ from django.contrib import messages
 from .models import Payment, MpesaPayment
 from orders.models import Order
 from .mpesa import stk_push
+
+# An STK prompt stays active on the customer's phone for roughly a minute.
+# While a recent request is still pending we must not send another one,
+# otherwise the customer could be charged twice.
+STK_PENDING_WINDOW = timedelta(seconds=90)
+
+
+def _order_is_paid(order):
+    """True if the order already has a successful M-Pesa payment or a paid Payment (cash or M-Pesa)."""
+    return (
+        MpesaPayment.objects.filter(order_id=order.id, status="success").exists()
+        or Payment.objects.filter(order=order, status="paid").exists()
+    )
+
+
+def _has_active_stk_request(order):
+    """True if an M-Pesa request for this order is still pending and was sent recently."""
+    cutoff = timezone.now() - STK_PENDING_WINDOW
+    return MpesaPayment.objects.filter(
+        order_id=order.id, status="pending", created_at__gte=cutoff
+    ).exists()
 
 
 @login_required(login_url='staff_login')
@@ -72,6 +96,15 @@ def process_payment(request, order_id):
 
     if request.method == "POST":
         method = request.POST.get("method")
+
+        # Guard 1: already paid (e.g. the customer paid after the waiting page timed out)
+        if _order_is_paid(order):
+            messages.info(request, "This order has already been paid.")
+            return redirect('payments:receipt', order_id=order.id)
+
+        # Guard 2: an M-Pesa prompt is still active on the customer's phone
+        if _has_active_stk_request(order):
+            return redirect('payments:mpesa_waiting', order_id=order.id)
 
         if method == "CASH":
             Payment.objects.create(
@@ -141,6 +174,15 @@ def mpesa_waiting(request, order_id):
 
 
 def mpesa_status(request, order_id):
+    # If any attempt for this order succeeded (even an earlier one that was
+    # confirmed late), report success rather than only looking at the latest attempt.
+    succeeded = MpesaPayment.objects.filter(order_id=order_id, status="success").order_by("-created_at").first()
+    if succeeded:
+        return JsonResponse({
+            "status": succeeded.status,
+            "receipt": succeeded.mpesa_receipt_number or ""
+        })
+
     payment = MpesaPayment.objects.filter(order_id=order_id).order_by("-created_at").first()
     if not payment:
         return JsonResponse({"status": "pending"})
