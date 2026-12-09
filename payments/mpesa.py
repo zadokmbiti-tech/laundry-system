@@ -6,26 +6,15 @@ from django.conf import settings
 
 
 def get_access_token():
+    import requests
     key = settings.MPESA_CONSUMER_KEY
     secret = settings.MPESA_CONSUMER_SECRET
-    credentials = b64lib.b64encode(f"{key}:{secret}".encode()).decode()
 
     url = "https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials"
-    req = urllib.request.Request(url)
-    req.add_header("Authorization", f"Basic {credentials}")
-    req.add_header("User-Agent", "python-urllib/3.11")
-
-    try:
-        with urllib.request.urlopen(req, timeout=30) as response:
-            data = json.loads(response.read().decode())
-            print(f"[MPESA TOKEN] Got token: {data.get('access_token', '')[:20]}...")
-            return data['access_token']
-    except urllib.error.HTTPError as e:
-        body = e.read().decode()
-        raise Exception(f"Token request failed: {e.code} - {body}")
-    except Exception as e:
-        raise Exception(f"Token request error: {str(e)}")
-
+    r = requests.get(url, auth=(key, secret))
+    data = r.json()
+    print(f"[MPESA TOKEN] {data}")
+    return data['access_token']
 
 def generate_password():
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')

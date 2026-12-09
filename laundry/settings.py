@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from decouple import config
+import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -12,12 +13,14 @@ ALLOWED_HOSTS = [
     '127.0.0.1',
     'localhost',
     'expressless-unsesquipedalian-caren.ngrok-free.dev',
-    'freshwashsystem.up.railway.app',
+    '.vercel.app',
 ]
 
 CSRF_TRUSTED_ORIGINS = [
-    'https://freshwashsystem.up.railway.app',
+    'https://*.vercel.app',
 ]
+
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -62,8 +65,13 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static'),
 ]
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
+}
+# Serverless: serve static files straight from app/static dirs (no collectstatic needed)
+WHITENOISE_USE_FINDERS = True
 
 TEMPLATES = [
     {
@@ -86,21 +94,21 @@ TEMPLATES = [
 WSGI_APPLICATION = 'laundry.wsgi.application'
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.parse(
+        config('DATABASE_URL'),
+        conn_max_age=600,
+        ssl_require=True,
+    )
 }
 
 
 # ── M-Pesa ────────────────────────────────────────────────────────────────────
-MPESA_CONSUMER_KEY    = '8wGhceuFGAfuwtSNSZNuoMUwCvadwDHKX4EZZ7q9Y307aeAk'
-MPESA_CONSUMER_SECRET = 'bP0lt6Asg77ZagLdg4fEWFafCegtLJ0gTzx4pGxugG1wb64A7vzcQnzDo6r4rU63'
-MPESA_SHORTCODE       = '174379'
-MPESA_PASSKEY         = 'bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919'
-MPESA_CALLBACK_URL    = 'https://freshwashsystem.up.railway.app/payments/mpesa/callback/'
-MPESA_ENV             = config("MPESA_ENV", default="sandbox")
-
+MPESA_CONSUMER_KEY    = config('MPESA_CONSUMER_KEY')
+MPESA_CONSUMER_SECRET = config('MPESA_CONSUMER_SECRET')
+MPESA_SHORTCODE       = config('MPESA_SHORTCODE', default='174379')
+MPESA_PASSKEY         = config('MPESA_PASSKEY')
+MPESA_CALLBACK_URL    = config('MPESA_CALLBACK_URL')
+MPESA_ENV             = config('MPESA_ENV', default='sandbox')
 # ── Africa's Talking SMS ──────────────────────────────────────────────────────
 AT_USERNAME  = config("AT_USERNAME", default="")
 AT_API_KEY   = config("AT_API_KEY",  default="")

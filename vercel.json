@@ -1,0 +1,8 @@
+{
+  "builds": [
+    { "src": "laundry/wsgi.py", "use": "@vercel/python", "config": { "maxLambdaSize": "50mb" } }
+  ],
+  "routes": [
+    { "src": "/(.*)", "dest": "laundry/wsgi.py" }
+  ]
+}
