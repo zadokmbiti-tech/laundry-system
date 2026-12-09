@@ -115,6 +115,8 @@ MPESA_SHORTCODE       = config('MPESA_SHORTCODE', default='174379')
 MPESA_PASSKEY         = config('MPESA_PASSKEY')
 MPESA_CALLBACK_URL    = config('MPESA_CALLBACK_URL')
 MPESA_ENV             = config('MPESA_ENV', default='sandbox')
+PAYSTACK_SECRET_KEY = config('PAYSTACK_SECRET_KEY', default='')
+PAYSTACK_CURRENCY = config('PAYSTACK_CURRENCY', default='KES')
 # ── Africa's Talking SMS ──────────────────────────────────────────────────────
 AT_USERNAME  = config("AT_USERNAME", default="")
 AT_API_KEY   = config("AT_API_KEY",  default="")

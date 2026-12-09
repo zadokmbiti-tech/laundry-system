@@ -5,6 +5,7 @@ class Payment(models.Model):
     PAYMENT_METHOD_CHOICES = [
         ('CASH', 'Cash'),
         ('MPESA', 'M-Pesa'),
+        ('PAYSTACK', 'Paystack'),
     ]
     STATUS_CHOICES = [
         ('pending', 'Pending'),

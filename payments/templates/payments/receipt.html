@@ -210,6 +210,7 @@
         .method-MPESA  { background: #e8f5e9; color: #2e7d32; }
         .method-CASH   { background: #fff8e1; color: #f57f17; }
         .method-BANK   { background: #e3f2fd; color: #1565c0; }
+        .method-PAYSTACK { background: #e1f5fd; color: #0277a8; }
 
         /* Customer section */
         .section-title {
@@ -462,6 +463,7 @@
                             <span class="method-badge method-{{ payment.payment_method }}">
                                 {% if payment.payment_method == "MPESA" %}📱 M-Pesa
                                 {% elif payment.payment_method == "CASH" %}💵 Cash
+                                {% elif payment.payment_method == "PAYSTACK" %}💳 Card / Paystack
                                 {% elif payment.payment_method == "BANK" %}🏦 Bank
                                 {% else %}{{ payment.payment_method }}
                                 {% endif %}

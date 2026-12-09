@@ -1,7 +1,13 @@
 import json
+import uuid
 from datetime import timedelta
 
-from django.http import JsonResponse
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
+from django.http import HttpResponse, JsonResponse
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -12,6 +18,7 @@ from django.contrib import messages
 from .models import Payment, MpesaPayment
 from orders.models import Order
 from .mpesa import stk_push
+from . import paystack
 
 # An STK prompt stays active on the customer's phone for roughly a minute.
 # While a recent request is still pending we must not send another one,
@@ -152,6 +159,47 @@ def process_payment(request, order_id):
                 messages.error(request, error)
                 return redirect('payments:payment_page', order_id=order.id)
 
+        elif method == "PAYSTACK":
+            # Paystack needs an email address for every transaction.
+            email = request.POST.get("email", "").strip()
+            try:
+                validate_email(email)
+            except ValidationError:
+                messages.error(request, "Please enter a valid email address to pay with Paystack.")
+                return redirect('payments:payment_page', order_id=order.id)
+
+            amount = order.total_price()
+            if amount <= 0:
+                messages.error(request, "This order has no amount to pay.")
+                return redirect('payments:payment_page', order_id=order.id)
+
+            # Unique per attempt, so a retry never reuses an old checkout session.
+            reference = f"FW-{order.id}-{uuid.uuid4().hex[:12]}"
+            callback_url = request.build_absolute_uri(reverse('payments:paystack_callback'))
+
+            try:
+                data = paystack.initialize_transaction(
+                    email=email,
+                    amount=amount,
+                    reference=reference,
+                    callback_url=callback_url,
+                    metadata={"order_id": order.id, "customer": order.customer_name},
+                )
+            except paystack.PaystackError as e:
+                print(f"[PAYSTACK ERROR] {e}")
+                messages.error(request, f"Paystack error: {e}")
+                return redirect('payments:payment_page', order_id=order.id)
+
+            Payment.objects.create(
+                order=order,
+                payment_method="PAYSTACK",
+                phone_number=order.phone_number,
+                checkout_request_id=reference,
+                status="pending",
+            )
+            # Send the customer to Paystack's hosted checkout (card or M-Pesa).
+            return redirect(data["authorization_url"])
+
     return render(request, "payments/payment_page.html", {
         "order": order,
         "customer_name": order.customer_name,
@@ -190,3 +238,115 @@ def mpesa_status(request, order_id):
         "status": payment.status,
         "receipt": payment.mpesa_receipt_number or ""
     })
+
+# ───────────────────────────── Paystack ─────────────────────────────
+
+def _confirm_paystack_payment(payment):
+    """
+    Ask Paystack for the real result of a payment and update our record.
+    Never trust the redirect or the webhook body on its own: only this server-to-server
+    check (status + amount + currency) is allowed to mark an order as paid.
+    Returns "paid", "failed" or "pending". Raises paystack.PaystackError if Paystack
+    can't be reached.
+    """
+    if payment.status == "paid":
+        return "paid"
+
+    data = paystack.verify_transaction(payment.checkout_request_id)
+    remote_status = data.get("status")
+
+    with transaction.atomic():
+        # Lock the row so the callback and the webhook can't both process it.
+        locked = Payment.objects.select_for_update().select_related("order").get(pk=payment.pk)
+        if locked.status == "paid":
+            return "paid"
+
+        if remote_status == "success":
+            expected_amount = paystack.to_subunit(locked.order.total_price())
+            expected_currency = getattr(settings, "PAYSTACK_CURRENCY", "KES")
+            if data.get("amount") != expected_amount or data.get("currency") != expected_currency:
+                print(
+                    f"[PAYSTACK] AMOUNT MISMATCH for {locked.checkout_request_id}: "
+                    f"paid {data.get('amount')} {data.get('currency')}, "
+                    f"expected {expected_amount} {expected_currency}"
+                )
+                locked.status = "failed"
+                locked.save()
+                return "failed"
+            locked.status = "paid"
+            locked.save()
+            return "paid"
+
+        if remote_status in ("failed", "abandoned", "reversed"):
+            locked.status = "failed"
+            locked.save()
+            return "failed"
+
+    return "pending"
+
+
+def paystack_callback(request):
+    """Where Paystack sends the customer back after checkout (?reference=...)."""
+    reference = request.GET.get("reference") or request.GET.get("trxref") or ""
+    payment = None
+    if reference:
+        payment = (
+            Payment.objects.filter(payment_method="PAYSTACK", checkout_request_id=reference)
+            .select_related("order")
+            .first()
+        )
+    if not payment:
+        return HttpResponse("Unknown payment reference.", status=404)
+
+    try:
+        result = _confirm_paystack_payment(payment)
+    except paystack.PaystackError as e:
+        print(f"[PAYSTACK VERIFY ERROR] {e}")
+        messages.error(
+            request,
+            "We could not confirm your payment right now. If money left your account, "
+            "please do not pay again; contact us with your order number.",
+        )
+        return redirect('payments:payment_page', order_id=payment.order_id)
+
+    if result == "paid":
+        return redirect('payments:receipt', order_id=payment.order_id)
+
+    if result == "failed":
+        messages.error(request, "Your Paystack payment was not completed. Please try again.")
+    else:
+        messages.info(request, "Your payment is still being processed. Please refresh this page in a moment.")
+    return redirect('payments:payment_page', order_id=payment.order_id)
+
+
+@csrf_exempt
+def paystack_webhook(request):
+    """
+    Backup confirmation sent by Paystack (e.g. if the customer closes the browser
+    before returning to the site). Set the URL in the Paystack dashboard.
+    """
+    if request.method != "POST":
+        return HttpResponse(status=405)
+
+    signature = request.headers.get("X-Paystack-Signature", "")
+    if not paystack.signature_is_valid(request.body, signature):
+        return HttpResponse(status=401)
+
+    try:
+        event = json.loads(request.body)
+    except ValueError:
+        return HttpResponse(status=400)
+
+    if event.get("event") == "charge.success":
+        reference = (event.get("data") or {}).get("reference", "")
+        payment = Payment.objects.filter(
+            payment_method="PAYSTACK", checkout_request_id=reference
+        ).first()
+        if payment:
+            try:
+                _confirm_paystack_payment(payment)
+            except paystack.PaystackError as e:
+                print(f"[PAYSTACK WEBHOOK ERROR] {e}")
+                return HttpResponse(status=500)  # Paystack will retry later
+
+    return HttpResponse(status=200)

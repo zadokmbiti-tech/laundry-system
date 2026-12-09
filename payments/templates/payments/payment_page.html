@@ -59,6 +59,32 @@
         .btn:active { transform: translateY(0); }
         .btn-mpesa { background: #4caf50; color: white; }
         .btn-cash { background: #5c6bc0; color: white; }
+        .btn-paystack { background: #0ba4db; color: white; width: 100%; }
+        .paystack-box {
+            margin-top: 18px;
+            padding-top: 18px;
+            border-top: 1px solid #e6ebf1;
+        }
+        .paystack-box label {
+            display: block;
+            font-size: 0.85rem;
+            color: #555;
+            margin-bottom: 6px;
+        }
+        .paystack-box input[type="email"] {
+            width: 100%;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+            border: 1px solid #d5dce6;
+            border-radius: 10px;
+            font-size: 0.95rem;
+        }
+        .paystack-box input[type="email"]:focus {
+            outline: none;
+            border-color: #0ba4db;
+        }
+        .paystack-note { margin-top: 8px; font-size: 0.8rem; color: #888; text-align: center; }
+        .btn:disabled { cursor: not-allowed; }
     </style>
 </head>
 <body>
@@ -97,6 +123,20 @@
                 💵 Pay with Cash
             </button>
         </form>
+    </div>
+
+    <!-- Paystack: card or M-Pesa on Paystack's secure checkout page -->
+    <div class="paystack-box">
+        <form method="POST" action="{% url 'payments:process_payment' order.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="method" value="PAYSTACK">
+            <label for="paystack-email">Email for your payment receipt</label>
+            <input type="email" id="paystack-email" name="email" placeholder="you@example.com" required>
+            <button type="submit" class="btn btn-paystack">
+                💳 Pay with Card (Paystack)
+            </button>
+        </form>
+        <div class="paystack-note">You will be taken to Paystack's secure page to pay by card or M-Pesa.</div>
     </div>
 </div>
 

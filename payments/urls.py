@@ -11,4 +11,6 @@ urlpatterns = [
     path("update-status/<int:payment_id>/", views.update_payment_status, name="update_payment_status"),
     path("receipt/<int:order_id>/", views.receipt, name="receipt"),
     path("mpesa/status/<int:order_id>/", views.mpesa_status, name="mpesa_status"),
+    path("paystack/callback/", views.paystack_callback, name="paystack_callback"),
+    path("paystack/webhook/", views.paystack_webhook, name="paystack_webhook"),
 ]
