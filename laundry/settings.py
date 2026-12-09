@@ -117,7 +117,8 @@ MPESA_ENV             = config('MPESA_ENV', default='sandbox')
 AT_USERNAME  = config("AT_USERNAME", default="")
 AT_API_KEY   = config("AT_API_KEY",  default="")
 OWNER_PHONE  = config("OWNER_PHONE", default="")
-
+USSD_STAFF_PIN = config("USSD_STAFF_PIN", default="")
+USSD_SECRET    = config("USSD_SECRET", default="")
 # ── Password validation ───────────────────────────────────────────────────────
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
