@@ -62,8 +62,8 @@
 <body>
 <div class="card">
     <div class="spinner" id="spinner"></div>
-    <h2>Check Your Phone</h2>
-    <p>
+    <h2 id="heading">Check Your Phone</h2>
+    <p id="instructions">
         An M-Pesa prompt has been sent to<br>
         <span class="phone">{{ order.phone_number }}</span><br><br>
         Enter your M-Pesa PIN to complete payment for Order #{{ order.id }}.
@@ -74,19 +74,39 @@
 
 <script>
     const orderId = {{ order.id }};
-    let attempts = 0;
-    const maxAttempts = 24; // poll for 2 minutes (24 × 5s)
+    const TIMEOUT_MS = 30000;   // give up after 30 seconds
+    const POLL_MS = 3000;       // poll every 3 seconds
+    let finished = false;
+    let pollTimer = null;
+
+    const msg = document.getElementById('status-msg');
+    const spinner = document.getElementById('spinner');
+    const retryBtn = document.getElementById('retry-btn');
+    const heading = document.getElementById('heading');
+    const instructions = document.getElementById('instructions');
+
+    function showTimeout() {
+        if (finished) return;
+        finished = true;
+        clearTimeout(pollTimer);
+        spinner.style.display = 'none';
+        heading.textContent = 'Payment Not Completed';
+        instructions.style.display = 'none';
+        msg.textContent = '⏱ We did not receive your payment in time. Please try again.';
+        msg.className = 'failed';
+        retryBtn.style.display = 'inline-block';
+    }
 
     function checkStatus() {
+        if (finished) return;
         fetch(`/payments/mpesa/status/${orderId}/`)
             .then(r => r.json())
             .then(data => {
-                attempts++;
-                const msg = document.getElementById('status-msg');
-                const spinner = document.getElementById('spinner');
-                const retryBtn = document.getElementById('retry-btn');
+                if (finished) return;   // ignore responses that arrive after we stopped
 
                 if (data.status === 'success') {
+                    finished = true;
+                    clearTimeout(hardStop);
                     spinner.style.display = 'none';
                     msg.textContent = `✅ Payment successful! Receipt: ${data.receipt}`;
                     msg.className = 'success';
@@ -96,28 +116,27 @@
                     }, 2000);
 
                 } else if (data.status === 'failed') {
+                    finished = true;
+                    clearTimeout(hardStop);
                     spinner.style.display = 'none';
                     msg.textContent = '❌ Payment failed or cancelled. Please try again.';
                     msg.className = 'failed';
                     retryBtn.style.display = 'inline-block';
 
-                } else if (attempts >= maxAttempts) {
-                    spinner.style.display = 'none';
-                    msg.textContent = '⏱ Timed out. Please try again.';
-                    msg.className = 'failed';
-                    retryBtn.style.display = 'inline-block';
-
                 } else {
-                    setTimeout(checkStatus, 5000); // poll every 5 seconds
+                    pollTimer = setTimeout(checkStatus, POLL_MS);
                 }
             })
             .catch(() => {
-                if (attempts < maxAttempts) setTimeout(checkStatus, 5000);
+                if (!finished) pollTimer = setTimeout(checkStatus, POLL_MS);
             });
     }
 
-    // Start polling after 5 seconds
-    setTimeout(checkStatus, 5000);
+    // Hard stop: fires 30 seconds after page load, regardless of polling state
+    const hardStop = setTimeout(showTimeout, TIMEOUT_MS);
+
+    // Start polling after 3 seconds
+    pollTimer = setTimeout(checkStatus, POLL_MS);
 </script>
 </body>
 </html>

@@ -99,5 +99,33 @@
         </form>
     </div>
 </div>
+
+<script>
+    // Prevent double-clicks from sending two payment requests.
+    // Buttons are disabled after the browser has started submitting the form
+    // (setTimeout 0 so the click's form data is still included in the POST).
+    document.querySelectorAll('form').forEach(form => {
+        form.addEventListener('submit', () => {
+            setTimeout(() => {
+                document.querySelectorAll('.btn').forEach(b => {
+                    b.disabled = true;
+                    b.style.opacity = '0.6';
+                    b.style.cursor = 'not-allowed';
+                });
+            }, 0);
+        });
+    });
+
+    // If the user comes back with the browser Back button, re-enable the buttons.
+    window.addEventListener('pageshow', (e) => {
+        if (e.persisted) {
+            document.querySelectorAll('.btn').forEach(b => {
+                b.disabled = false;
+                b.style.opacity = '';
+                b.style.cursor = '';
+            });
+        }
+    });
+</script>
 </body>
 </html>
